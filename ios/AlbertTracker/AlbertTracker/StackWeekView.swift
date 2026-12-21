@@ -30,7 +30,7 @@ struct StackWeekStrip: View {
         }
     }
 
-    private var cell: CGFloat { typeSize.isAccessibilitySize ? 34 : 24 }
+    private var cell: CGFloat { typeSize.isAccessibilitySize ? 36 : 27 }
 
     var body: some View {
         let list = rows
@@ -68,10 +68,12 @@ struct StackWeekStrip: View {
                         .font(.caption2.weight(isToday ? .bold : .regular)).monospacedDigit()
                         .minimumScaleFactor(0.6)
                 }
-                .foregroundStyle(isToday ? Theme.onAccent : Theme.secondaryText)
+                // Today is marked by weight and a quiet well, so the one
+                // filled colour on Home stays the Log action.
+                .foregroundStyle(isToday ? Theme.primaryText : Theme.secondaryText)
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(width: cell, height: typeSize.isAccessibilitySize ? 44 : 32)
-                .background(isToday ? Theme.accent : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(isToday ? Theme.well : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
         }
         .accessibilityHidden(true)
@@ -83,7 +85,8 @@ struct StackWeekStrip: View {
             // One line per protocol, so rows line up and the grid reads at a glance.
             // A long name shrinks a little, then truncates; the full name is one tap away.
             Text(compound.name).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
-                .lineLimit(typeSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.8).truncationMode(.tail)
+                .lineLimit(typeSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.75).truncationMode(.tail)
+                .layoutPriority(1)
         }
         let marks = HStack(spacing: 3) {
             ForEach(Array(cells.enumerated()), id: \.offset) { i, c in
@@ -97,7 +100,7 @@ struct StackWeekStrip: View {
                 HStack(spacing: 6) { name; Spacer(minLength: 2); marks }
             }
         }
-        .frame(minHeight: 36)
+        .frame(minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(compound.name)

@@ -17,12 +17,14 @@ struct HomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage(Profile.nameKey) private var profileName = ""
+    @AppStorage(GreetingStore.key) private var greetingRaw = ""
+    @State private var editingGreeting = false
+    /// Set the first time Home shows a real Today plan; ALBERT Pro is offered on the next launch.
+    @AppStorage(PaywallConfig.planSeenKey) private var planSeen = false
     /// Header circles grow with text size, up to a point, and the icons
     /// inside stop growing at that point, so they never spill out.
     @ScaledMetric(relativeTo: .headline) private var headerScaled: CGFloat = 44
     private var headerButton: CGFloat { min(max(headerScaled, 44), 64) }
-    @AppStorage(GreetingStore.key) private var greetingRaw = ""
-    @State private var editingGreeting = false
     @State private var addingSupplement = false
     @State private var showingRecords = false
     @State private var addingReading = false
@@ -84,10 +86,12 @@ struct HomeView: View {
                                        onReading: { addingReading = true })
                     // The founder's order (2026-12-20): weight large, its
                     // line, then today's doses, then the small body tiles.
+                    // First run: the one clear action comes before the empty weight card.
+                    if compounds.isEmpty { todayCard.id("today") }
                     HomeWeightHero(onOpen: { tab = .progress }, onLogWeight: { weighing = WeightTarget(editing: nil) },
                                    onAddReading: { addingBody = true })
                     HomeWeightChart(onOpen: { tab = .progress })
-                    todayCard.id("today")
+                    if !compounds.isEmpty { todayCard.id("today") }
                     HomeBodyTiles(onOpen: { tab = .progress })
                     // One plain fact from the record, below what is due.
                     WorthWatchingCard()
@@ -110,6 +114,8 @@ struct HomeView: View {
                 focus = DoseFocus(compound: compound, logID: event.id, notice: carried)
             })
             .task { await HealthStore.shared.refresh(now: clock.now) }
+            .sheet(isPresented: $editingGreeting) { NavigationStack { GreetingEditor() } }
+            .onAppear { if !planSeen, compounds.contains(where: { $0.currentPlan != nil }) { planSeen = true } }
             .navigationDestination(item: $selected) { WeighInDetailView(entry: $0) }
             .navigationDestination(item: $focus) { PeptideDetailView(compound: $0.compound, focus: $0.logID, notice: $0.notice) }
             .navigationDestination(item: $showingKind) { ObservationListView(kind: $0) }
@@ -143,7 +149,6 @@ struct HomeView: View {
             .sheet(item: $weighing) { WeightSheet(target: $0, defaultUnit: weights.first?.unit ?? WeightEntry.units[0]) }
             .sheet(isPresented: $addingEntry) { NavigationStack { PlanEditor(compound: nil) } }
             .sheet(isPresented: $addingHormone) { NavigationStack { PlanEditor(compound: nil, initialKind: .hormone) } }
-            .sheet(isPresented: $editingGreeting) { NavigationStack { GreetingEditor() } }
             .sheet(isPresented: $addingSupplement) { NavigationStack { SupplementItemEditor(item: nil) } }
             .sheet(isPresented: $addingReading) { ReadingEntrySheet() }
             .sheet(item: $checkingIn) { CheckInSheet(dayKey: $0.key) }
@@ -162,9 +167,11 @@ struct HomeView: View {
 
     // MARK: Header
 
-    /// The headline for this moment, or nil when hidden. Recomputed whenever
-    /// the name or the choice changes, and each minute while Home is open, so
-    /// a new local day or a time-of-day greeting turns over on its own.
+    /// One greeting, always: "Hey, {Name}", or "Hey there" before a name is set.
+    /// (Design hand-off, Dec 2026: the rotating styles and adaptive lines were retired.)
+    /// The headline for this moment, or nil when hidden. The default style
+    /// reads "Hey, {Name}"; the founder kept every other style (2026-12-21).
+    /// Recomputed each minute, so a new day or time-of-day greeting turns over.
     private func greeting(at date: Date) -> String? {
         Greeting.resolve(GreetingStore.decode(greetingRaw), name: profileName, now: date, zone: .current,
                          context: greetingContext(at: date))
@@ -174,9 +181,6 @@ struct HomeView: View {
     /// as the Today card. A backdated entry saved now does not count as recent.
     private func greetingContext(at date: Date) -> GreetingContext {
         let recent = logs.contains { !$0.isSkip && TodayStatus.recently(happened: $0.eventTime, now: date) != nil }
-        // The same count as the line under it: protocols and the scheduled
-        // routine together, so the greeting never says "All set" while the
-        // line below says what is left.
         let remaining = standing?.remaining
             ?? TodayBuilder.items(compounds: compounds, logs: logs, now: date).filter(\.isActionable).count
         return GreetingContext(loggedRecently: recent, remaining: remaining)
@@ -214,7 +218,7 @@ struct HomeView: View {
     /// The greeting as written, in royal purple once a plan exists (the
     /// headline then leads); on first run it is the headline itself.
     static func greetingText(_ line: String, name: String, base: Color) -> Text {
-        Text(line).foregroundStyle(Theme.greetingPurple)
+        Text(line).foregroundStyle(Theme.primaryText)
     }
 
     /// Today's facts, with "next due …" in the header tint so the eye finds it.
@@ -227,7 +231,7 @@ struct HomeView: View {
             if p.element.lowercased().hasPrefix(lead) {
                 // The words stay quiet; the day itself carries the tint.
                 piece = Text(p.element.prefix(lead.count)).foregroundStyle(Theme.secondaryText)
-                    + Text(p.element.dropFirst(lead.count)).fontWeight(.semibold).foregroundStyle(Theme.headerGold)
+                    + Text(p.element.dropFirst(lead.count)).fontWeight(.semibold).foregroundStyle(Theme.due)
             } else {
                 piece = Text(p.element).foregroundStyle(Theme.secondaryText)
             }
@@ -265,18 +269,16 @@ struct HomeView: View {
                     // At accessibility sizes the greeting gives way to today's
                     // standing, so the next action stays on the first screen.
                     if let line = greeting(at: now), status == nil || !typeSize.isAccessibilitySize {
-                        // With a plan, the greeting steps back and today's
-                        // standing is the headline. On first run it leads.
+                        // Tap the greeting to change its style.
                         Button { editingGreeting = true } label: {
-                            Self.greetingText(line, name: profileName, base: status == nil ? Theme.primaryText : Theme.secondaryText)
-                                .font(status == nil
-                                      ? Theme.display(typeSize.isAccessibilitySize ? .title2 : .largeTitle, weight: .bold)
-                                      : Theme.display(typeSize.isAccessibilitySize ? .title2 : .largeTitle, weight: .heavy))
+                            Self.greetingText(line, name: profileName, base: Theme.primaryText)
+                                .font(Theme.display(typeSize.isAccessibilitySize ? .title2 : .largeTitle, weight: .bold))
                                 .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(line)
+                        .accessibilityAddTraits(.isHeader)
                         .accessibilityHint("Change Home greeting")
                         .accessibilityAction(named: "Change Home greeting") { editingGreeting = true }
                     }
@@ -495,9 +497,9 @@ struct HomeView: View {
 
     private var emptyToday: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Add what you're running now").font(Theme.display(.title2, weight: .bold))
+            Text("Add what you're running").font(Theme.display(.title2, weight: .bold))
                 .fixedSize(horizontal: false, vertical: true)
-            Text("One peptide or a whole stack. Weekly, 5 on / 2 off, every few days, cycles of so many weeks. If you're partway through, enter the day you really started and ALBERT works out where you are today.")
+            Text("One peptide or a full stack. Mid-cycle starts are fine.")
                 .font(.subheadline).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Label("Kept on this iPhone. No account, nothing else to set up.", systemImage: "lock")
@@ -510,7 +512,7 @@ struct HomeView: View {
     }
 
     @ViewBuilder private var firstRunButtons: some View {
-                Button("Add your first peptide") { addingEntry = true }.buttonStyle(PrimaryCapsule())
+                Button("Add your first entry") { addingEntry = true }.buttonStyle(PrimaryCapsule())
                 #if DEBUG
                 Button("Load sample data") {
                     DefaultSites.seedIfNeeded(context)
@@ -590,7 +592,7 @@ struct HomeView: View {
         return t
     }
 
-    /// The next thing to do: the one filled block on the screen.
+    /// The next thing to do: a quiet amber card whose Log button is the one filled action.
     private func focalRow(_ item: TodayItem) -> some View {
         Button { logging = target(item) } label: {
             VStack(alignment: .leading, spacing: 10) {
@@ -599,23 +601,26 @@ struct HomeView: View {
                 let large = typeSize.isAccessibilitySize
                 Text(large ? shortWord(item) : word(item))
                     .font(.caption.weight(.bold)).tracking(0.9).textCase(.uppercase)
-                    .opacity(0.85)
+                    .foregroundStyle(Theme.due)
                 Text(item.compound.name)
                     .font(Theme.display(large ? .title3 : .title, weight: .bold))
                     .multilineTextAlignment(.leading)
                 AmountText(amount: item.compound.usualAmount, unit: item.compound.unit, font: large ? .body : .title3)
-                if !large { Text(position(item)).font(.subheadline).opacity(0.85) }
+                if !large { Text(position(item)).font(.subheadline).foregroundStyle(Theme.secondaryText) }
                 Label("Log", systemImage: "syringe")
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .foregroundStyle(Theme.accent)
-                    .background(Theme.onAccent, in: Capsule())
+                    .foregroundStyle(Theme.onAccent)
+                    .background(Theme.accent, in: Capsule())
                     .padding(.top, 4)
             }
-            .foregroundStyle(Theme.onAccent)
+            .foregroundStyle(Theme.primaryText)
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            // Quiet amber ground with an amber edge: "due" is said by the
+            // word and the edge, and the only filled colour is the Log button.
+            .background(Theme.dueFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.due.opacity(0.5), lineWidth: 1))
         }
         .buttonStyle(Pressable())
         .accessibilityElement(children: .ignore)

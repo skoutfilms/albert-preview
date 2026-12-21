@@ -10,6 +10,8 @@ struct DataView: View {
     @Query private var logs: [LogEvent]
     @AppStorage(Profile.nameKey) private var profileName = ""
     @AppStorage(GreetingStore.key) private var greetingRaw = ""
+    @State private var showingPro = false
+    @AppStorage(Appearance.key) private var appearanceRaw = Appearance.light.rawValue
     @AppStorage(SupplementPrefs.showOnHome) private var showSupplements = true
     @AppStorage(BodyPrefs.show(.weight)) private var showWeight = true
     @AppStorage(BodyPrefs.show(.muscle)) private var showMuscle = true
@@ -66,8 +68,22 @@ struct DataView: View {
                 // Every 90 days while importing: what ALBERT reads, and a way to change it.
                 SourceCheckSection()
                 Section {
+                    Picker("Appearance", selection: $appearanceRaw) {
+                        ForEach(Appearance.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityLabel("Appearance")
+                } header: {
+                    Text("Appearance")
+                } footer: {
+                    Text("Light is the default. Match iPhone follows your iPhone's own light or dark setting.")
+                }
+                Section {
                     TextField("Your name", text: $profileName)
                         .textContentType(.givenName)
+                } header: {
+                    Text("Profile")
+                } footer: {
                     NavigationLink {
                         GreetingEditor()
                     } label: {
@@ -75,10 +91,17 @@ struct DataView: View {
                                        value: GreetingStore.summary(GreetingStore.decode(greetingRaw),
                                                                     name: profileName, now: clock.now))
                     }
-                } header: {
-                    Text("Profile")
-                } footer: {
                     Text("Used for the greeting on Home. Kept on this device only.")
+                }
+
+                Section {
+                    Button { showingPro = true } label: {
+                        Label { LabeledContent("ALBERT Pro", value: ProStore.shared.isPro ? "Active" : "See plans") } icon: {
+                            Image(systemName: "checkmark.seal").foregroundStyle(Theme.accent)
+                        }
+                    }
+                    .foregroundStyle(Theme.primaryText)
+                    .sheet(isPresented: $showingPro) { PaywallView() }
                 }
 
                 Section {

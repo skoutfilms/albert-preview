@@ -104,7 +104,7 @@ struct HomeWeightHero: View {
                 .foregroundStyle(Theme.heroSoft)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(g.value)
-                    .font(.system(size: min(bigSize, 84), weight: .heavy, design: .rounded))
+                    .font(.system(size: min(bigSize, 84), weight: .semibold, design: .serif))
                     .monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.5)
                 Text(g.unit).font(.title3.weight(.semibold)).foregroundStyle(Theme.heroSoft)
@@ -131,7 +131,7 @@ struct HomeWeightHero: View {
     private var empty: some View {
         VStack(spacing: 10) {
             Text("Current weight").font(.subheadline.weight(.medium)).foregroundStyle(Theme.heroSoft)
-            Text("—").font(.system(size: 56, weight: .heavy, design: .rounded)).foregroundStyle(Theme.heroInk)
+            Text("—").font(.system(size: 56, weight: .semibold, design: .serif)).foregroundStyle(Theme.heroInk)
             Button("Log your weight", action: onLogWeight).buttonStyle(PrimaryCapsule())
         }
         .frame(maxWidth: .infinity)
@@ -151,15 +151,9 @@ struct HomeWeightHero: View {
     }
 }
 
-/// The hero's cinematic wash: deep blue into violet, with a soft light from
-/// the top. Decoration only; it never changes with the number.
+/// The weight card's ground: a plain card, no wash or glow ("warm and calm").
 private struct HeroBackdrop: View {
-    var body: some View {
-        ZStack {
-            LinearGradient(colors: [Theme.heroStart, Theme.heroEnd], startPoint: .topLeading, endPoint: .bottomTrailing)
-            RadialGradient(colors: [Theme.heroGlow.opacity(0.55), .clear], center: .top, startRadius: 0, endRadius: 260)
-        }
-    }
+    var body: some View { Theme.card }
 }
 
 // MARK: The line over time
@@ -237,7 +231,7 @@ struct HomeWeightChart: View {
         return Chart {
             ForEach(average, id: \.self) { p in
                 AreaMark(x: .value("Date", p.date), yStart: .value("Floor", lo), yEnd: .value("Weight", p.value))
-                    .foregroundStyle(LinearGradient(colors: [Theme.chartLine.opacity(0.35), Theme.chartLine.opacity(0)],
+                    .foregroundStyle(LinearGradient(colors: [Theme.chartLine.opacity(0.14), Theme.chartLine.opacity(0)],
                                                     startPoint: .top, endPoint: .bottom))
                     .interpolationMethod(.monotone)
             }
@@ -288,7 +282,7 @@ struct HomeWeightChart: View {
                         .font(.footnote.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 30)
                         .foregroundStyle(r == range ? Theme.onPopBlue : Theme.primaryText)
-                        .background(r == range ? Theme.chartLine : Theme.well, in: Capsule())
+                        .background(r == range ? Theme.accent : Theme.well, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(r.spoken)
@@ -369,7 +363,7 @@ struct HomeBodyTiles: View {
                         VStack(spacing: 6) {
                             Text(t.title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondaryText)
                             HStack(alignment: .firstTextBaseline, spacing: 2) {
-                                Text(t.value).font(.system(.title, design: .rounded, weight: .heavy)).monospacedDigit()
+                                Text(t.value).font(.system(.title, design: .serif, weight: .semibold)).monospacedDigit()
                                     .foregroundStyle(Theme.primaryText)
                                 if t.unit == "%" { Text("%").font(.headline.weight(.bold)).foregroundStyle(Theme.primaryText) }
                             }
