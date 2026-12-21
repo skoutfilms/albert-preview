@@ -1,0 +1,10 @@
+date,time,kind,value,unit,device
+2025-02-03,07:40,weight,182.6,lb,Body scanner
+2025-02-03,07:40,bodyFatPercent,24.1,%,Body scanner
+2025-02-03,07:40,skeletalMuscleMass,78.4,lb,Body scanner
+2025-02-03,07:40,bodyFatMass,44.0,lb,Body scanner
+2025-02-03,07:40,visceralFatLevel,8,level,Body scanner
+2025-05-11,,weight,179.2,lb,Body scanner
+2025-05-11,,bodyFatPercent,23.0,%,Body scanner
+2025-05-11,,skeletalMuscleMass,79.0,lb,Body scanner
+2025-05-11,,basal metabolic rate,7900,kJ,Body scanner
